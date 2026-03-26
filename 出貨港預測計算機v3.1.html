@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>出貨港預測計算機v3.1</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --bg: #f4f7f6;
+            --card-bg: #ffffff;
+            --warning: #e67e22;
+            --danger: #e74c3c;
+            --result-bg: #e8f4fd;
+            --arrow-color: #bddd22;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--primary);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .section {
+            background: var(--card-bg);
+            width: 100%;
+            max-width: 450px;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            margin-bottom: 25px;
+        }
+        h2 { font-size: 1.4rem; margin-top: 0; color: var(--primary); }
+        .hint { font-size: 0.85rem; color: #888; margin-bottom: 20px; display: block; }
+        
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 0.9rem; margin-bottom: 8px; font-weight: 500; }
+        input { 
+            width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 8px; 
+            font-size: 1.1rem; box-sizing: border-box; 
+        }
+        input:focus { border-color: var(--accent); outline: none; }
+        .name-input { border-style: dashed; background-color: #fafafa; } /* 選填欄位做點視覺區隔 */
+        
+        button { 
+            width: 100%; padding: 15px; border: none; border-radius: 8px; 
+            font-size: 1.2rem; font-weight: bold; cursor: pointer; transition: 0.3s;
+        }
+        .btn-search { background-color: var(--primary); color: white; }
+        .btn-calc { background-color: var(--accent); color: white; margin-top: 10px; }
+        
+        .res-box { 
+            margin-top: 25px; padding: 15px; border-radius: 8px; 
+            text-align: center; display: none; background-color: var(--result-bg);
+            color: var(--primary); font-weight: 500;
+        }
+        .error-res { background-color: #fdeaea; color: var(--danger); border: 1px solid var(--danger); }
+        
+        .port-item {
+            border: 1px solid #eee; padding: 15px; border-radius: 10px; 
+            margin-bottom: 15px; background: #fafafa;
+        }
+        .port-title { font-weight: bold; margin-bottom: 10px; color: var(--accent); font-size: 1rem; }
+        
+        .market-num { font-size: 1.4rem; font-weight: bold; color: var(--danger); }
+        .market-arrow { color: var(--arrow-color); font-size: 1.4rem; font-weight: bold; margin-left: 2px; }
+    </style>
+</head>
+<body>
+
+<div class="section">
+    <h2>1. 尋找潛在港口</h2>
+    <span class="hint">輸入目標，算出你現在該找什麼行情的港口</span>
+    <div class="input-group">
+        <label>預計出貨時間 (小時後)</label>
+        <input type="number" id="find_a" placeholder="最大 19 小時">
+    </div>
+    <div class="input-group">
+        <label>期望出貨行情 (%)</label>
+        <input type="number" id="find_B" placeholder="例如: 160">
+    </div>
+    <button class="btn-search" onclick="findPotentialPort()">開始搜尋</button>
+    <div id="find_res" class="res-box"></div>
+</div>
+
+<div class="section">
+    <h2>2. 多港口預測對比</h2>
+    <span class="hint">※ 本計算機僅能預測上漲中的行情</span>
+    <div class="input-group">
+        <label>預計出貨時間 (小時後)</label>
+        <input type="number" id="calc_a" placeholder="例如: 4">
+    </div>
+    
+    <div id="port_list">
+        <div class="port-item">
+            <div class="port-title">港口 A</div>
+            <div class="input-group"><input type="text" class="port-name" placeholder="港口與商品 例如：雅典 白金 (選填)"></div>
+            <div class="input-group"><input type="number" class="port-b" placeholder="現在價格 (元)"></div>
+            <div class="input-group"><input type="number" class="port-c" placeholder="現在行情 (%)"></div>
+        </div>
+        <div class="port-item">
+            <div class="port-title">港口 B</div>
+            <div class="input-group"><input type="text" class="port-name" placeholder="港口與商品 例如：雅法 黃金 (選填)"></div>
+            <div class="input-group"><input type="number" class="port-b" placeholder="現在價格 (元)"></div>
+            <div class="input-group"><input type="number" class="port-c" placeholder="現在行情 (%)"></div>
+        </div>
+        <div class="port-item">
+            <div class="port-title">港口 C</div>
+            <div class="input-group"><input type="text" class="port-name" placeholder="港口與商品 例如：法馬 蛋白石 (選填)"></div>
+            <div class="input-group"><input type="number" class="port-b" placeholder="現在價格 (元)"></div>
+            <div class="input-group"><input type="number" class="port-c" placeholder="現在行情 (%)"></div>
+        </div>
+    </div>
+    
+    <button class="btn-calc" onclick="calculateMultiPorts()">計算3港口對比</button>
+    <div id="calc_res" class="res-box"></div>
+</div>
+
+<script>
+    function findPotentialPort() {
+        const a = parseFloat(document.getElementById('find_a').value);
+        const B = parseFloat(document.getElementById('find_B').value);
+        const resDiv = document.getElementById('find_res');
+        
+        if (isNaN(a) || isNaN(B)) { alert("請填寫數值"); return; }
+        
+        resDiv.style.display = 'block';
+        resDiv.classList.remove('error-res');
+
+        if (a > 19) {
+            resDiv.classList.add('error-res');
+            resDiv.innerHTML = `超出可計算時間，無法預測`;
+            return;
+        }
+
+        const b = B - (a * 7.5);
+        resDiv.innerHTML = `
+            若想在 ${a} 小時後達到 ${B}%<br>
+            你現在應尋找行情約為 <span class="market-arrow">↗</span><span class="market-num">${b.toFixed(1)}%</span> 的港口
+        `;
+    }
+
+    function calculateMultiPorts() {
+        const a = parseFloat(document.getElementById('calc_a').value);
+        const portNames = document.querySelectorAll('.port-name');
+        const portBs = document.querySelectorAll('.port-b');
+        const portCs = document.querySelectorAll('.port-c');
+        const resDiv = document.getElementById('calc_res');
+        
+        if (isNaN(a)) { alert("請輸入出貨時間"); return; }
+
+        let htmlContent = "";
+        const labels = ["A", "B", "C"];
+
+        for (let i = 0; i < portBs.length; i++) {
+            const name = portNames[i].value.trim();
+            const b = parseFloat(portBs[i].value);
+            const c = parseFloat(portCs[i].value);
+
+            if (isNaN(b) || isNaN(c)) continue;
+
+            const A_base = b / (c / 100);
+            const B_future = c + (a * 7.5);
+            const C_price = A_base * (B_future / 100);
+
+            // 處理顯示名稱：若有填寫則顯示 "港口 A 雅典 預測"，否則只顯示 "港口 A 預測"
+            const displayTitle = name ? `港口 ${labels[i]} ${name} 預測` : `港口 ${labels[i]} 預測`;
+
+            htmlContent += `<div style="margin-bottom:18px; padding-bottom:10px; border-bottom:1px solid rgba(0,0,0,0.1);">`;
+            htmlContent += `<strong style="color:var(--primary)">${displayTitle}：</strong><br>`;
+
+            if (B_future > 173) {
+                htmlContent += `<span style="color:var(--danger); font-weight:bold;">超出上漲範圍過多，無法預測</span>`;
+            } else {
+                htmlContent += `<span class="market-num">${Math.round(C_price).toLocaleString()} 元 (${B_future.toFixed(1)}%)</span>`;
+                if (B_future > 160) {
+                    htmlContent += `<br><small style="color:var(--danger); font-weight:bold;">⚠️ 注意，行情可能在達標前已經下跌！</small>`;
+                }
+            }
+            htmlContent += `</div>`;
+        }
+
+        resDiv.style.display = 'block';
+        resDiv.innerHTML = htmlContent || "請填寫至少一個港口的數據";
+    }
+</script>
+
+</body>
+</html>
